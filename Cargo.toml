@@ -1,0 +1,31 @@
+[package]
+name = "subvisual"
+version = "0.1.0"
+edition = "2021"
+default-run = "subvisual"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[[bin]]
+name = "subvisual"
+path = "src/main.rs"
+
+[[bin]]
+name = "subvisual-web"
+path = "src/bin/web.rs"
+
+[dependencies.axum]
+version = "0.8"
+
+[dependencies.tokio]
+version = "1"
+features = ["macros", "rt-multi-thread", "net", "sync", "fs"]
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.tempfile]
+version = "3"
