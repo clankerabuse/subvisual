@@ -10,6 +10,7 @@ use std::{
     path::Path,
     process::{Child, Command, Stdio},
 };
+use tempfile::NamedTempFile;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -207,7 +208,12 @@ pub fn render_cmd(input: &Path, output: &Path, video: bool, seconds: u32) -> Res
         mask = image_mask(input, width, height)?;
     }
     let mut rgb = vec![0; width * height * 3];
-    let mut encoder = encode(output, width, height)?;
+    let folder = output
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let scratch = NamedTempFile::new_in(folder)?;
+    let mut encoder = encode(scratch.path(), width, height)?;
     let mut frames = 0u64;
     let mut found_shape = false;
     let frame_limit = if video {
@@ -262,6 +268,13 @@ pub fn render_cmd(input: &Path, output: &Path, video: bool, seconds: u32) -> Res
     drop(encoder.0.stdin.take());
     if !encoder.0.wait()?.success() {
         return Err("MP4 encoding failed. Check FFmpeg libx264 support.".into());
+    }
+    if video {
+        let muxed = NamedTempFile::new_in(folder)?;
+        crate::audio::mux_source_audio(scratch.path(), input, muxed.path(), frames, 60)?;
+        std::fs::copy(muxed.path(), output)?;
+    } else {
+        std::fs::copy(scratch.path(), output)?;
     }
     Ok(())
 }

@@ -1,11 +1,13 @@
-mod particles;
+pub(crate) mod audio;
 mod cmd_renderer;
-pub use cmd_renderer::render_cmd;
+mod particles;
 use clap::Parser;
+pub use cmd_renderer::render_cmd;
 use image::{imageops::FilterType, RgbaImage};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
+use tempfile::NamedTempFile;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -325,13 +327,26 @@ pub fn render(a: Args) -> Result<()> {
     };
     let rgb = renderer.field.is_some();
     let mut frame = vec![0; if rgb { n * 3 } else { n }];
-    let mut encoder = if let Some(path) = &a.output {
+    let scratch = if let Some(path) = &a.output {
+        let folder = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        Some(
+            tempfile::Builder::new()
+                .suffix(".mp4")
+                .tempfile_in(folder)?,
+        )
+    } else {
+        None
+    };
+    let mut encoder = if a.output.is_some() {
         Some(
             Command::new("ffmpeg")
                 .args([
                     "-v",
                     "error",
-                    "-n",
+                    "-y",
                     "-f",
                     "rawvideo",
                     "-pix_fmt",
@@ -350,7 +365,7 @@ pub fn render(a: Args) -> Result<()> {
                     "-pix_fmt",
                     "yuv420p",
                 ])
-                .arg(path)
+                .arg(scratch.as_ref().unwrap().path())
                 .stdin(Stdio::piped())
                 .spawn()?,
         )
@@ -415,6 +430,25 @@ pub fn render(a: Args) -> Result<()> {
     }
     if written == 0 {
         return Err("No frames rendered; check source duration and frame index".into());
+    }
+    if let (Some(path), Some(scratch)) = (&a.output, scratch) {
+        if a.video {
+            let folder = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let muxed = NamedTempFile::new_in(folder)?;
+            audio::mux_source_audio(
+                scratch.path(),
+                &a.input,
+                muxed.path(),
+                written as u64,
+                a.fps,
+            )?;
+            muxed.persist_noclobber(path)?;
+        } else {
+            scratch.persist_noclobber(path)?;
+        }
     }
     eprintln!("Rendered {written} frame(s).");
     Ok(())

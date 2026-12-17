@@ -64,7 +64,7 @@ The first build downloads Rust dependencies. The studio binds to the loopback in
 
 Choose Text, Image or Video. Text and transparent PNG images use the selected duration. Video always renders to the end of the source. The studio uses the same colored-strip renderer as `illusion.cmd` and downloads an MP4 without autoplaying it.
 
-The interface supports files up to 100 MB. Exports require FFmpeg with libx264; WebM input also requires ffprobe and libvpx. Video input audio is discarded.
+The interface supports files up to 100 MB. Exports require FFmpeg with libx264; WebM input also requires ffprobe and libvpx. Video exports keep the source audio, encoded as AAC, and trim it to the rendered video duration. The video preview plays its audio when you press Play.
 
 **Photosensitivity notice** Moving patterns can cause discomfort or trigger seizures. Preview cautiously and stop if uncomfortable. The studio does not autoplay.
 

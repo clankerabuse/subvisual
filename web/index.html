@@ -3,86 +3,87 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101116">
-  <title>Subvisual — Illusion maker</title>
-  <link rel="stylesheet" href="/style.css">
+  <meta name="theme-color" content="#100b29">
+  <title>Subvisual — Motion lab</title>
+  <link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
+  <div class="site-noise" aria-hidden="true"></div>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Subvisual home">
-      <span class="brand-mark"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M7 13 21 5l12 7-14 8-12-7Z" fill="currentColor"/><path d="m7 20 12 7 14-8v5L19 32 7 25v-5Z" fill="currentColor"/><path d="m7 28 12 7 14-8v4L19 39 7 32v-4Z" fill="currentColor" opacity=".55"/></svg></span>
-      <span>Subvisual<span class="brand-dot">.</span></span>
-    </a>
-    <span class="local-pill"><i></i> Runs locally</span>
+    <a class="brand" href="/" aria-label="Subvisual home"><span class="brand-mark">S/</span><span>SUBVISUAL<span class="brand-dot">®</span></span></a>
+    <div class="top-meta"><span class="version">LOCAL BUILD</span><span class="local-pill"><i></i> LOCAL SIGNAL OK</span></div>
   </header>
 
   <main class="shell">
-    <section class="intro">
-      <div class="eyebrow"><span class="eyebrow-line"></span> MOTION ILLUSION</div>
-      <h1>Make an illusion</h1>
-      <p>Turn text, an image, or a silhouette video into a motion illusion.</p>
-      <div class="safety-note"><span aria-hidden="true">⚠</span><span>Moving patterns can cause discomfort or trigger seizures. Preview cautiously and stop if uncomfortable.</span></div>
+    <section class="masthead">
+      <div class="intro-copy"><div class="eyebrow"><span class="eyebrow-line"></span> SUBVISUAL MOTION LAB</div>
+        <h1>THE IMAGE<br>BETWEEN <em>FRAMES</em><span class="cursor">✳</span></h1>
+        <p>Type a word or add a silhouette. Start the preview to see it move.</p>
+      </div>
+      <div class="stamp" aria-label="Generated locally, no upload"><span>NO CLOUD</span><b>✳</b><span>NO TRACKING</span></div>
     </section>
 
-    <section class="maker" aria-label="Create an illusion">
-      <div class="source-tabs" role="tablist" aria-label="Source type">
-        <button class="tab active" data-mode="text" role="tab" aria-selected="true">Text</button>
-        <button class="tab" data-mode="image" role="tab" aria-selected="false">Image</button>
-        <button class="tab" data-mode="video" role="tab" aria-selected="false">Video</button>
-      </div>
-
-      <div id="text-settings" class="source-panel">
-        <label for="source-text">Your text</label>
-        <textarea id="source-text" rows="4" maxlength="180" placeholder="Type a word or short phrase">SUBVISUAL</textarea>
-        <label for="duration">Duration</label>
-        <select id="duration">
-          <option value="3">3 seconds</option>
-          <option value="5">5 seconds</option>
-          <option value="8" selected>8 seconds</option>
-          <option value="10">10 seconds</option>
-          <option value="15">15 seconds</option>
-          <option value="30">30 seconds</option>
-        </select>
-      </div>
-
-      <div id="file-settings" class="source-panel" hidden>
-        <label id="file-label" for="file">Choose a transparent PNG</label>
-        <label class="dropzone" id="dropzone" for="file">
-          <span class="upload-icon" aria-hidden="true">↑</span>
-          <strong id="drop-title">Choose an image</strong>
-          <span>or drop a PNG here</span>
-        </label>
-        <input id="file" type="file" hidden>
-        <div id="file-name" class="file-name" aria-live="polite"></div>
-        <div id="image-duration" class="duration-field">
-          <label for="image-seconds">Duration</label>
-          <select id="image-seconds">
-            <option value="3">3 seconds</option>
-            <option value="5">5 seconds</option>
-            <option value="8" selected>8 seconds</option>
-            <option value="10">10 seconds</option>
-            <option value="15">15 seconds</option>
-            <option value="30">30 seconds</option>
-          </select>
+    <div class="workspace">
+      <section class="maker panel" aria-label="Choose a source">
+        <div class="panel-head"><span><b class="head-icon">✳</b> SOURCE</span><span class="serial">INPUT DECK</span></div>
+        <div class="source-tabs" role="tablist" aria-label="Source type">
+          <button class="tab active" data-mode="text" role="tab" aria-selected="true">TEXT</button>
+          <button class="tab" data-mode="image" role="tab" aria-selected="false">PNG</button>
+          <button class="tab" data-mode="video" role="tab" aria-selected="false">VIDEO</button>
         </div>
-        <p id="video-note" class="hint" hidden>The full video will be used. Its duration is unchanged.</p>
-      </div>
 
-      <button id="export" class="primary"><span aria-hidden="true">↗</span> Create illusion</button>
-      <p class="privacy-note">Your source files stay on this computer.</p>
-    </section>
+        <div id="text-settings" class="source-panel">
+          <div class="label-row"><label for="source-text">What should appear in motion?</label><span class="micro">MAX 180 CHARS</span></div>
+          <textarea id="source-text" rows="3" maxlength="180" placeholder="Type a word or short phrase">SUBVISUAL</textarea>
+          <p class="field-help">Short words and bold silhouettes are easiest to see.</p>
+          <div class="field-row"><div><label for="duration">Loop length</label><select id="duration"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div><div class="readout"><span>MASK SIZE</span><b>AUTO-FIT</b></div></div>
+        </div>
+
+        <div id="file-settings" class="source-panel" hidden>
+          <label id="file-label" for="file">Transparent PNG silhouette</label>
+          <label class="dropzone" id="dropzone" for="file"><span class="upload-icon">＋</span><strong id="drop-title">Choose a PNG mask</strong><span>CLICK TO BROWSE OR DROP A FILE</span></label>
+          <input id="file" type="file" hidden>
+          <div id="file-name" class="file-name" aria-live="polite"></div>
+          <div id="image-duration" class="duration-field"><label for="image-seconds">Loop length</label><select id="image-seconds"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div>
+          <p id="video-note" class="hint" hidden>Preview and export use the full clip.</p>
+        </div>
+
+        <div class="maker-foot"><span class="tiny-led"></span><span>FILES STAY ON THIS DEVICE</span><span class="maker-foot-code">LOCAL / ONLY</span></div>
+      </section>
+
+      <section class="preview panel" aria-label="Illusion preview">
+        <div class="panel-head"><span><b class="head-icon">◉</b> PREVIEW</span><span class="serial" id="preview-state">READY WHEN YOU ARE</span></div>
+        <div class="preview-stage" id="preview-stage">
+          <div class="screen-tag">SUBVISUAL TV <span>● ON AIR</span></div>
+          <canvas id="preview-canvas" width="480" height="270" aria-label="Animated motion illusion preview" hidden></canvas>
+          <div class="preview-overlay" id="preview-overlay" role="status" aria-live="polite"><span class="loader-spinner" aria-hidden="true">✳</span><strong>STATIC IMAGE FIRST</strong><span>Press START MOTION when you’re ready to view movement.</span></div>
+          <div class="screen-coords">STILL: TEXTURE <i>·</i> PLAY: MOTION</div>
+        </div>
+        <div class="preview-warning"><b>!</b><span>Moving patterns can cause discomfort or trigger seizures. Stop if uncomfortable.</span></div>
+        <div id="video-timeline" class="video-timeline" hidden>
+          <input id="preview-timeline" type="range" min="0" max="1" step="0.01" value="0" aria-label="Scrub video preview">
+          <div><span id="video-current-time">00:00</span><span id="video-total-time">00:00</span></div>
+        </div>
+        <div class="transport">
+          <button id="play-preview" class="play-button" aria-label="Play preview" title="Play preview"><span id="play-icon" aria-hidden="true">&gt;</span></button>
+          <button id="step-back" aria-label="Step back one frame">←│</button>
+          <button id="restart-preview" aria-label="Restart preview">↺</button>
+          <button id="step-forward" aria-label="Step forward one frame">│→</button>
+          <span class="transport-spacer"></span><span class="frame-counter" id="frame-counter">FRAME <b>000</b></span>
+        </div>
+        <div class="preview-caption"><span>★</span> The preview starts paused. Press START MOTION to reveal the moving shape.</div>
+        <div class="export-row"><div><b>LIKE THE RESULT?</b><span>Export a playable MP4 to your device.</span></div><button class="primary" id="export-button"><span aria-hidden="true">↗</span> EXPORT VIDEO (MP4)</button></div>
+      </section>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="footer-note"><span>SUBVISUAL / PERCEPTION, NOT PERSUASION</span><span>MADE ON YOUR DEVICE <b>✳</b></span></div>
+    </div>
   </main>
 
-  <dialog id="export-dialog">
-    <div class="dialog-content">
-      <span class="small-label">LOCAL EXPORT</span>
-      <h2 id="export-title">Creating your illusion</h2>
-      <p id="export-message">Rendering and encoding on this computer. Keep this page open until the download starts.</p>
-      <div class="progress-track" id="export-progress"><span></span></div>
-      <div class="dialog-actions"><button class="secondary" id="close-export" hidden>Close</button></div>
-    </div>
-  </dialog>
+  <dialog id="export-dialog"><div class="dialog-content"><span class="small-label">LOCAL EXPORT // MP4</span><h2 id="export-title">Rendering signal…</h2><p id="export-message">Encoding on this computer. Keep this page open until the download starts.</p><div class="progress-track" id="export-progress"><span></span></div><div class="dialog-actions"><button class="secondary" id="close-export" hidden>Close</button></div></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/particles.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
