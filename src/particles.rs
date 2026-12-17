@@ -31,7 +31,7 @@ pub struct Field {
     direction: crate::Direction,
 }
 
-// Keep the integer generator and stamp equations in sync with web/particles.js.
+// Legacy configurable CLI texture field.
 impl Field {
     pub fn new(a: &Args, period: usize) -> Self {
         let (w, h) = (a.width as usize, a.height as usize);

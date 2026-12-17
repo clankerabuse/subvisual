@@ -1,14 +1,25 @@
 "use strict";
 const $ = id => document.getElementById(id);
+const styleSelect = $("illusion-style");
 let mode = "text", file = null, toastTimer;
 const previewCanvas = $("preview-canvas");
 const previewContext = previewCanvas.getContext("2d", {willReadFrequently:true});
-const previewWidth = previewCanvas.width, previewHeight = previewCanvas.height;
-const previewPixels = previewContext.createImageData(previewWidth, previewHeight);
-const previewWords = new Uint32Array(previewPixels.data.buffer);
+let previewWidth = previewCanvas.width, previewHeight = previewCanvas.height;
+let previewPixels = previewContext.createImageData(previewWidth, previewHeight);
+let previewWords = new Uint32Array(previewPixels.data.buffer);
 let previewMask = new Uint8Array(previewWidth * previewHeight), previewField = null;
 let previewFrame = 0, previewPlaying = false, previewTick = 0, previewRequest = 0, previewUrl = null, previewEditTimer, previewToken = 0;
 let previewVideo = null, videoDuration = 0, videoFrameCanvas = null, videoFrameContext = null;
+function sizePreview(width, height) {
+  if (width === previewWidth && height === previewHeight) return;
+  previewCanvas.width = previewWidth = width;
+  previewCanvas.height = previewHeight = height;
+  previewPixels = previewContext.createImageData(width,height);
+  previewWords = new Uint32Array(previewPixels.data.buffer);
+  previewMask = new Uint8Array(width*height);
+  videoFrameCanvas = null;
+}
+
 function formatClock(seconds) {
   const value = Math.max(0, Math.floor(Number(seconds) || 0));
   const hours = Math.floor(value / 3600), minutes = Math.floor(value % 3600 / 60), secs = value % 60;
@@ -23,50 +34,85 @@ function updateVideoTimeline(time = previewVideo?.currentTime || 0) {
   $("video-total-time").textContent = formatClock(videoDuration);
 }
 
-function makeTextMask() {
-  const surface = document.createElement("canvas");
-  surface.width = previewWidth; surface.height = previewHeight;
-  const ctx = surface.getContext("2d");
-  const text = $("source-text").value.trim();
-  if (!text) return new Uint8Array(previewWidth * previewHeight);
-  const maxWidth = previewWidth * .82;
-  const words = text.split(/\s+/);
-  let size = 92, lines = [];
-  while (size >= 16) {
-    ctx.font = `800 ${size}px Arial, sans-serif`;
-    lines = []; let line = "";
-    for (const word of words) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (ctx.measureText(candidate).width <= maxWidth) line = candidate;
-      else if (line) { lines.push(line); line = word; }
-      else { lines.push(word); line = ""; }
+const graphemeSegmenter = new Intl.Segmenter(undefined, {granularity:"grapheme"});
+
+function wrapText(ctx, text, width) {
+  const lines = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const next = line ? line+" "+word : word;
+      if (ctx.measureText(next).width <= width) { line = next; continue; }
+      if (line) lines.push(line);
+      line = "";
+      for (const {segment} of graphemeSegmenter.segment(word)) {
+        if (line && ctx.measureText(line+segment).width > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += segment;
+      }
     }
-    if (line) lines.push(line);
-    if (lines.every(part => ctx.measureText(part).width <= maxWidth) && lines.length * size * 1.05 < previewHeight * .8) break;
-    size -= 2;
+    lines.push(line);
   }
-  ctx.font = `800 ${size}px Arial, sans-serif`;
-  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "white";
-  lines.forEach((line, i) => ctx.fillText(line, previewWidth / 2, previewHeight / 2 + (i - (lines.length - 1) / 2) * size * 1.05));
-  const alpha = ctx.getImageData(0, 0, previewWidth, previewHeight).data;
-  const mask = new Uint8Array(previewWidth * previewHeight);
-  for (let i = 0; i < mask.length; i++) mask[i] = alpha[i * 4 + 3] > 100 ? 1 : 0;
-  return mask;
+  return lines;
+}
+
+function drawText(ctx, {width,height}) {
+  const text = $("source-text").value.trim();
+  if (!text) throw Error("Enter some text first.");
+  // Fit complete words first. Only split a word if it would force tiny type.
+  ctx.font = "900 100px Arial, sans-serif";
+  const widest = Math.max(...text.split(/\s+/).map(word=>ctx.measureText(word).width));
+  let size = Math.floor(Math.min(height*.68, Math.max(height*.09,width*90/widest))), lines;
+  do {
+    ctx.font = "900 "+size+"px Arial, sans-serif";
+    lines = wrapText(ctx,text,width*.9);
+    if (lines.length*size*1.06 <= height*.88) break;
+  } while (--size > 1);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "white";
+  lines.forEach((line,i)=>ctx.fillText(line,width/2,height/2+(i-(lines.length-1)/2)*size*1.06));
+}
+
+function textSurface() {
+  const surface = document.createElement("canvas");
+  surface.width = 1280;
+  surface.height = 720;
+  drawText(surface.getContext("2d"),surface);
+  return surface;
+}
+
+function makeTextMask() {
+  return fittedMask(textSurface(),1280,720,true);
+}
+
+function makeField(width, height) {
+  return particleField({width, height, seed:42, style:styleSelect.value});
+}
+
+function updateStyle() {
+  $("style-description").textContent = styleSelect.selectedOptions[0].dataset.description;
+  const sample = $("style-sample"), ctx = sample.getContext("2d");
+  const {width, height} = sample;
+  const image = ctx.createImageData(width,height);
+  const field = makeField(width,height);
+  field(new Uint32Array(image.data.buffer), new Uint8Array(width*height), 0);
+  ctx.putImageData(image,0,0);
+
+  // A pending source load will use the latest selection when it finishes.
+  // Otherwise keep the current mask, frame and playback state.
+  if (!previewField || previewCanvas.hidden) return;
+  previewField = makeField(previewWidth,previewHeight);
+  drawPreview();
+  $("preview-overlay").hidden = true;
 }
 
 function drawPreview(frame = previewFrame) {
   if (!previewField) return;
   if (mode === "video" && previewVideo && previewVideo.readyState >= 2) {
-    if (!videoFrameCanvas) {
-      videoFrameCanvas = document.createElement("canvas");
-      videoFrameCanvas.width = previewWidth; videoFrameCanvas.height = previewHeight;
-      videoFrameContext = videoFrameCanvas.getContext("2d", {willReadFrequently:true});
-    }
-    const scale = Math.min(previewWidth / previewVideo.videoWidth, previewHeight / previewVideo.videoHeight);
-    const w = previewVideo.videoWidth * scale, h = previewVideo.videoHeight * scale;
-    videoFrameContext.clearRect(0, 0, previewWidth, previewHeight);
-    videoFrameContext.drawImage(previewVideo, (previewWidth - w) / 2, (previewHeight - h) / 2, w, h);
-    previewMask = maskFromImageData(videoFrameContext.getImageData(0, 0, previewWidth, previewHeight));
+    previewMask = fittedMask(previewVideo,previewVideo.videoWidth,previewVideo.videoHeight);
     updateVideoTimeline();
   }
   previewField(previewWords, previewMask, frame);
@@ -127,14 +173,14 @@ function showPreviewEmpty(title, detail, status) {
   setPreviewControls(false);
 }
 
-function rebuildPreview(mask = makeTextMask(), status = "READY WHEN YOU ARE", detail = "Press START MOTION when you’re ready to view movement.") {
+function rebuildPreview(mask = makeTextMask(), status = "READY WHEN YOU ARE", detail = "Press Play when you’re ready to view movement.") {
   const token = ++previewToken;
   showPreviewLoading("BUILDING ILLUSION PREVIEW", "Rendering the motion field locally…", "RENDERING PREVIEW");
   requestAnimationFrame(() => setTimeout(() => {
     if (token !== previewToken) return;
     try {
       previewMask = mask;
-      previewField = particleField({width:previewWidth,height:previewHeight,fps:30,seconds:8,speed:4,background_speed:1,dot_size:14,seed:51837,density:34,texture:"confetti",direction:"left"});
+      previewField = makeField(previewWidth,previewHeight);
       previewFrame = 0;
       drawPreview(0);
       previewCanvas.hidden = false;
@@ -162,26 +208,37 @@ function stopPreview(showStatic = true) {
   if (showStatic) $("preview-overlay").hidden = false;
 }
 
+const FPS = 60;
+function previewLength() {
+  return Math.max(1, Math.round(FPS * Number(mode === "video" ? videoDuration : $(mode === "text" ? "duration" : "image-seconds").value)));
+}
+
 function previewLoop(now) {
   if (!previewPlaying) return;
-  if (!previewTick || now - previewTick >= 1000 / 30) {
-    if (mode === "video" && previewVideo) {
-      if (previewVideo.ended) {
-        stopPreview(false);
-        $("preview-state").textContent = "VIDEO PREVIEW READY";
-        return;
-      }
-      previewFrame = Math.floor(previewVideo.currentTime * 30);
-      drawPreview(previewFrame);
-    } else drawPreview(previewFrame++ % 240);
-    previewTick = now;
+  let next;
+  if (mode === "video" && previewVideo) {
+    if (previewVideo.ended) {
+      stopPreview(false);
+      $("preview-state").textContent = "VIDEO PREVIEW READY";
+      return;
+    }
+    next = Math.min(previewLength()-1,Math.floor(previewVideo.currentTime*FPS));
+  } else {
+    // Keep fractional time across callbacks, including on 120/144 Hz displays.
+    const elapsed = Math.floor((now-previewTick)*FPS/1000);
+    if (elapsed > 0) previewTick += elapsed*1000/FPS;
+    next = (previewFrame+Math.max(0,elapsed))%previewLength();
+  }
+  if (next !== previewFrame) {
+    previewFrame = next;
+    drawPreview();
   }
   previewRequest = requestAnimationFrame(previewLoop);
 }
 
 function startPreview() {
   if (!previewField || previewCanvas.hidden) return;
-  previewPlaying = true; previewTick = 0;
+  previewPlaying = true; previewTick = performance.now();
   $("preview-overlay").hidden = true;
   $("preview-state").textContent = "MOTION PREVIEW / PLAYING";
   $("play-preview").disabled = false;
@@ -197,21 +254,53 @@ function startPreview() {
   previewRequest = requestAnimationFrame(previewLoop);
 }
 
-function maskFromImageData(imageData) {
-  const {data,width,height} = imageData, mask = new Uint8Array(width * height);
-  let border = 0, count = 0;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (x < 3 || y < 3 || x >= width - 3 || y >= height - 3) {
-    const i = (y * width + x) * 4; border += (data[i] * .2126 + data[i+1] * .7152 + data[i+2] * .0722); count++;
+// Sample only source pixels. Letterbox bars must never vote for the background.
+let matte = {};
+function fittedMask(source, sw, sh, text = false) {
+  if (!videoFrameCanvas) {
+    videoFrameCanvas = document.createElement("canvas");
+    videoFrameCanvas.width = previewWidth;
+    videoFrameCanvas.height = previewHeight;
+    videoFrameContext = videoFrameCanvas.getContext("2d", {willReadFrequently:true});
   }
-  const background = border / count;
-  for (let i = 0; i < mask.length; i++) {
-    const p = i * 4, lum = data[p] * .2126 + data[p+1] * .7152 + data[p+2] * .0722;
-    mask[i] = data[p+3] > 24 && (data[p+3] < 245 || Math.abs(lum - background) > 38) ? 1 : 0;
+  const scale = Math.min(previewWidth/sw,previewHeight/sh);
+  const w = Math.max(1,Math.round(sw*scale)), h = Math.max(1,Math.round(sh*scale));
+  const left = (previewWidth-w)>>1, top = (previewHeight-h)>>1;
+  const ctx = videoFrameContext;
+  ctx.clearRect(0,0,w,h);
+  ctx.drawImage(source,0,0,w,h);
+  const {data} = ctx.getImageData(0,0,w,h);
+  if (!matte.transparent && !text) {
+    for (let i=3; i<data.length; i+=4) {
+      if (data[i]<128) { matte.transparent = true; break; }
+    }
+    if (!matte.background) matte.background = borderColor(data,w,h);
   }
-  return mask;
+  const [r,g,b] = matte.background || [0,0,0];
+  previewMask.fill(0);
+  for (let y=0,i=0; y<h; y++) for (let x=0; x<w; x++,i+=4) {
+    previewMask[(y+top)*previewWidth+left+x] = text || matte.transparent
+      ? data[i+3]>=128
+      : Math.max(Math.abs(data[i]-r),Math.abs(data[i+1]-g),Math.abs(data[i+2]-b))>=96;
+  }
+  return previewMask;
+}
+
+function borderColor(data,w,h) {
+  const bins = new Uint32Array(4096);
+  let best = 0, color;
+  function vote(i) {
+    const r = data[i], g = data[i+1], b = data[i+2];
+    const key = (r>>4)*256+(g>>4)*16+(b>>4);
+    if (++bins[key]>best) { best = bins[key]; color = [r,g,b]; }
+  }
+  for (let y=0; y<h; y++) { vote(y*w*4); vote((y*w+w-1)*4); }
+  for (const row of [0,h-1]) for (let x=0; x<w; x++) vote((row*w+x)*4);
+  return color;
 }
 
 function previewFile(candidate) {
+  matte = {};
   if (previewVideo) previewVideo.pause();
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   const token = ++previewToken;
@@ -239,11 +328,11 @@ function previewFile(candidate) {
     try {
       const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
       if (!sw || !sh) throw Error("This file has no readable video frame.");
-      const surface = document.createElement("canvas"); surface.width = previewWidth; surface.height = previewHeight;
-      const ctx = surface.getContext("2d", {willReadFrequently:true});
-      const scale = Math.min(previewWidth / sw, previewHeight / sh), w = sw * scale, h = sh * scale;
-      ctx.drawImage(source, (previewWidth - w) / 2, (previewHeight - h) / 2, w, h);
-      const mask = maskFromImageData(ctx.getImageData(0, 0, previewWidth, previewHeight));
+      if (videoMode) {
+        const scale = Math.min(768/sw,432/sh);
+        sizePreview(Math.max(1,Math.round(sw*scale)),Math.max(1,Math.round(sh*scale)));
+      }
+      const mask = fittedMask(source,sw,sh);
       if (!mask.some(Boolean) && videoMode) {
         const nextTime = [0.1, 0.25, 0.5, 1, 2].find(time => time > source.currentTime + .02 && time < source.duration);
         if (nextTime !== undefined) {
@@ -261,7 +350,7 @@ function previewFile(candidate) {
         }, {once:true});
         source.currentTime = 0;
       }
-      rebuildPreview(mask, videoMode ? "VIDEO PREVIEW READY" : "IMAGE PREVIEW READY", "The illusion preview is ready. Press START MOTION to view it.");
+      rebuildPreview(mask, videoMode ? "VIDEO PREVIEW READY" : "IMAGE PREVIEW READY", "The illusion preview is ready. Press Play to view it.");
     } catch (error) {
       consumed = true;
       clearTimeout(timeout);
@@ -318,6 +407,7 @@ function setMode(next) {
   $("dropzone").querySelector("span:last-child").textContent = mode === "image" ? "CLICK TO BROWSE OR DROP A PNG" : "CLICK TO BROWSE OR DROP A VIDEO";
   $("file").accept = mode === "image" ? "image/png,.png" : "video/*,.mov,.mkv";
   $("export-button").disabled = false;
+  sizePreview(768,432);
   if (mode === "text") rebuildPreview();
   else showPreviewEmpty("CHOOSE A SOURCE FILE", "Add a local mask to build its illusion preview.", "WAITING FOR A FILE");
 }
@@ -332,42 +422,13 @@ function loadFile(candidate) {
 }
 
 function textMask() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1280;
-  canvas.height = 720;
-  const context = canvas.getContext("2d");
-  const text = $("source-text").value.trim();
-  if (!text) throw Error("Enter some text first.");
-
-  const margin = 90, maxWidth = canvas.width - margin * 2;
-  const words = text.split(/\s+/);
-  let size = 170, lines = [];
-  while (size >= 28) {
-    context.font = `700 ${size}px Arial, sans-serif`;
-    lines = [];
-    let line = "";
-    for (const word of words) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (context.measureText(candidate).width <= maxWidth) line = candidate;
-      else if (line) { lines.push(line); line = word; }
-      else { lines.push(word); line = ""; }
-    }
-    if (line) lines.push(line);
-    if (lines.every(part => context.measureText(part).width <= maxWidth) && lines.length * size * 1.12 <= canvas.height * .78) break;
-    size -= 4;
-  }
-  context.font = `700 ${size}px Arial, sans-serif`;
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillStyle = "white";
-  const lineHeight = size * 1.12;
-  lines.forEach((line, i) => context.fillText(line, canvas.width / 2, canvas.height / 2 + (i - (lines.length - 1) / 2) * lineHeight));
+  const canvas = textSurface();
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error("Could not prepare text.")), "image/png"));
 }
 
 function outputSettings(id, kind) {
   const seconds = mode === "video" ? null : Number(mode === "text" ? $("duration").value : $("image-seconds").value);
-  return {id, kind, seconds};
+  return {id, kind, seconds, style:styleSelect.value};
 }
 
 function download(blob, name) {
@@ -417,6 +478,7 @@ async function createIllusion() {
 }
 
 document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
+styleSelect.addEventListener("change", updateStyle);
 $("file").addEventListener("change", event => loadFile(event.target.files[0]));
 const dropzone = $("dropzone");
 ["dragenter", "dragover"].forEach(type => dropzone.addEventListener(type, event => { event.preventDefault(); dropzone.classList.add("dragging"); }));
@@ -446,11 +508,11 @@ function stepPreview(amount) {
   stopPreview(false);
   $("preview-overlay").hidden = true;
   if (mode === "video" && previewVideo) {
-    seekVideo(previewVideo.currentTime + amount / 30);
+    seekVideo((previewFrame + amount) / FPS);
     $("preview-state").textContent = "FRAME INSPECTION";
     return;
   }
-  previewFrame = (previewFrame + amount + 240) % 240;
+  previewFrame = (previewFrame + amount + previewLength()) % previewLength();
   drawPreview(previewFrame);
   $("preview-state").textContent = "FRAME INSPECTION";
 }
@@ -458,12 +520,12 @@ $("step-back").addEventListener("click", () => stepPreview(-1));
 $("step-forward").addEventListener("click", () => stepPreview(1));
 function seekVideo(time) {
   if (!previewVideo || !videoDuration) return;
-  const target = Math.max(0, Math.min(videoDuration, time));
+  const target = Math.max(0, Math.min(previewLength()-1, Math.round(time*FPS))) / FPS;
   previewVideo.pause();
   updateVideoTimeline(target);
   const render = () => {
     if (mode !== "video" || !previewField || !previewVideo) return;
-    previewFrame = Math.floor(previewVideo.currentTime * 30);
+    previewFrame = Math.round(target * FPS);
     drawPreview(previewFrame);
     $("preview-overlay").hidden = true;
   };
@@ -480,4 +542,5 @@ $("preview-timeline").addEventListener("input", event => {
 });
 $("close-export").addEventListener("click", () => $("export-dialog").close());
 $("export-dialog").addEventListener("cancel", event => { if ($("export-button").disabled) event.preventDefault(); });
+updateStyle();
 setMode("text");

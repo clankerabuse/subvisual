@@ -1,7 +1,5 @@
 #[path = "bin/illusion/mask.rs"]
 mod mask;
-#[path = "bin/illusion/motion.rs"]
-mod motion;
 #[path = "bin/illusion/texture.rs"]
 mod texture;
 
@@ -11,6 +9,7 @@ use std::{
     process::{Child, Command, Stdio},
 };
 use tempfile::NamedTempFile;
+pub use texture::Style;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -163,22 +162,32 @@ fn image_mask(path: &Path, width: usize, height: usize) -> Result<Vec<u8>> {
     let w = (source.width() as f64 * scale).round().max(1.) as u32;
     let h = (source.height() as f64 * scale).round().max(1.) as u32;
     let resized = image::imageops::resize(&source, w, h, image::imageops::FilterType::Lanczos3);
-    let mut canvas = image::RgbaImage::new(width as u32, height as u32);
-    image::imageops::overlay(
-        &mut canvas,
-        &resized,
-        ((width as u32 - w) / 2) as i64,
-        ((height as u32 - h) / 2) as i64,
-    );
-    Ok(canvas
-        .pixels()
-        .map(|pixel| u8::from(pixel[3] >= 128))
-        .collect())
+    // Detect the background before letterboxing, just as for video.
+    let mut inner = vec![0; (w * h) as usize];
+    mask::Matte::default().extract(&resized, w as usize, &mut inner);
+    let mut full = vec![0; width * height];
+    let left = (width - w as usize) / 2;
+    let top = (height - h as usize) / 2;
+    for (y, row) in inner.chunks_exact(w as usize).enumerate() {
+        let start = (top + y) * width + left;
+        full[start..start + row.len()].copy_from_slice(row);
+    }
+    Ok(full)
 }
 
-/// Render with the same seeded colored-strip engine used by `illusion.cmd`.
-/// Static PNG masks repeat for the requested duration; video masks run to EOF.
+/// Render the original confetti effect.
 pub fn render_cmd(input: &Path, output: &Path, video: bool, seconds: u32) -> Result<()> {
+    render_cmd_with_style(input, output, video, seconds, Style::default())
+}
+
+/// Static PNG masks repeat for the requested duration; video masks run to EOF.
+pub fn render_cmd_with_style(
+    input: &Path,
+    output: &Path,
+    video: bool,
+    seconds: u32,
+    style: Style,
+) -> Result<()> {
     if !input.is_file() {
         return Err(format!("Cannot find input {}", input.display()).into());
     }
@@ -196,7 +205,7 @@ pub fn render_cmd(input: &Path, output: &Path, video: bool, seconds: u32) -> Res
         (1280, 720, None, None)
     };
 
-    let mut texture = texture::Texture::new(width, height, 42);
+    let mut texture = texture::Texture::new(width, height, 42, style);
     let mut matte = mask::Matte::default();
     let mut mask = vec![0; width * height];
     let mut rgba = if video {
@@ -215,7 +224,7 @@ pub fn render_cmd(input: &Path, output: &Path, video: bool, seconds: u32) -> Res
     let scratch = NamedTempFile::new_in(folder)?;
     let mut encoder = encode(scratch.path(), width, height)?;
     let mut frames = 0u64;
-    let mut found_shape = false;
+    let mut found_shape = !video && mask.contains(&1) && mask.contains(&0);
     let frame_limit = if video {
         u64::MAX
     } else {
@@ -231,9 +240,6 @@ pub fn render_cmd(input: &Path, output: &Path, video: bool, seconds: u32) -> Res
                 break;
             }
             found_shape |= matte.extract(&rgba, width, &mut mask);
-        } else {
-            found_shape =
-                mask.iter().any(|&pixel| pixel != 0) && mask.iter().any(|&pixel| pixel == 0);
         }
         texture.render(&mask, &mut rgb);
         encoder

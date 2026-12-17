@@ -1,4 +1,6 @@
 use super::*;
+use clap::ValueEnum;
+use texture::{Style, Texture};
 
 #[test]
 fn matte_uses_alpha_or_border_and_keeps_its_polarity() {
@@ -37,8 +39,8 @@ fn malformed_or_oversized_frames_fail() {
 
 #[test]
 fn moving_texture_is_seeded_and_sized() {
-    let render = |seed| {
-        let mut texture = texture::Texture::new(128, 96, seed);
+    let render = |seed, style| {
+        let mut texture = Texture::new(128, 96, seed, style);
         let mut frame = vec![0; 128 * 96 * 3];
         let mut mask = vec![0; 128 * 96];
         for t in 0..6 {
@@ -50,29 +52,73 @@ fn moving_texture_is_seeded_and_sized() {
         }
         frame
     };
-    let a = render(42);
-    assert_eq!(a.len(), 128 * 96 * 3);
-    assert_eq!(a, render(42));
-    assert_ne!(a, render(41));
+    let mut results = std::collections::HashSet::new();
+    for &style in Style::value_variants() {
+        let a = render(42, style);
+        assert_eq!(a.len(), 128 * 96 * 3);
+        assert!(a == render(42, style));
+        assert!(a != render(41, style));
+        assert!(results.insert(a), "{style:?} duplicated another style");
+    }
 }
 
 #[test]
-fn opposite_movements_are_tracked_separately() {
-    let mut tracker = motion::Motion::new(256, 256);
-    let mut mask = vec![0; 256 * 256];
-    for t in 0..12 {
-        for (y, row) in mask.as_chunks_mut::<256>().0.iter_mut().enumerate() {
-            row.fill(0);
-            if (24..96).contains(&y) {
-                row[80 + t..160 + t].fill(1);
-            }
-            if (160..232).contains(&y) {
-                row[80 - t..160 - t].fill(1);
-            }
-        }
-        tracker.update(&mask);
+fn style_defaults_to_confetti_and_rejects_unknown_names() {
+    let args = Args::try_parse_from(["illusion", "mask.mp4"]).unwrap();
+    assert_eq!(args.style, Style::Confetti);
+    assert!(Args::try_parse_from(["illusion", "mask.mp4", "--style", "unknown"]).is_err());
+}
+
+#[test]
+fn changing_masks_never_distort_or_freeze_the_field() {
+    for &style in Style::value_variants() {
+        check_mask_changes(style);
     }
-    assert!(tracker.dx(60.) > 0.7);
-    assert!(tracker.dx(196.) < -0.7);
-    assert!(tracker.dy(120.).abs() < 0.1);
+}
+
+fn check_mask_changes(style: Style) {
+    let mut a = Texture::new(192, 128, 42, style);
+    let mut b = Texture::new(192, 128, 42, style);
+    let mut mask = vec![0; 192 * 128];
+    let mut x = vec![0; mask.len() * 3];
+    let mut y = x.clone();
+    for frame in 0..48 {
+        for row in mask.as_chunks_mut::<192>().0 {
+            row.fill(0);
+            row[50 - frame..140 + frame].fill(1);
+        }
+        a.render(&mask, &mut x);
+        mask.fill(0);
+        b.render(&mask, &mut y);
+    }
+    for layer in [1, 0] {
+        mask.fill(layer);
+        a.render(&mask, &mut x);
+        b.render(&mask, &mut y);
+        assert!(x == y);
+        a.render(&mask, &mut x);
+        assert!(x != y);
+        b.render(&mask, &mut y);
+    }
+}
+
+#[test]
+fn audio_options() {
+    let parse = |flags: &[&str]| {
+        Args::try_parse_from(
+            ["illusion", "mask.mp4"]
+                .into_iter()
+                .chain(flags.iter().copied()),
+        )
+    };
+    let defaults = parse(&[]).unwrap();
+    assert!(!defaults.keep_audio && defaults.audio_from.is_none());
+    assert!(parse(&["--audio-from"]).is_err());
+    assert_eq!(
+        parse(&["--keep-audio", "--audio-from", "original.mov"])
+            .err()
+            .unwrap()
+            .kind(),
+        clap::error::ErrorKind::ArgumentConflict
+    );
 }

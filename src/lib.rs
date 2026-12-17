@@ -1,8 +1,9 @@
 pub(crate) mod audio;
+pub use audio::AudioSource;
 mod cmd_renderer;
 mod particles;
 use clap::Parser;
-pub use cmd_renderer::render_cmd;
+pub use cmd_renderer::{render_cmd, render_cmd_with_style, Style};
 use image::{imageops::FilterType, RgbaImage};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

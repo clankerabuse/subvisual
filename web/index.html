@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100b29">
   <title>Subvisual — Motion lab</title>
-  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
   <div class="site-noise" aria-hidden="true"></div>
@@ -36,7 +36,7 @@
           <div class="label-row"><label for="source-text">What should appear in motion?</label><span class="micro">MAX 180 CHARS</span></div>
           <textarea id="source-text" rows="3" maxlength="180" placeholder="Type a word or short phrase">SUBVISUAL</textarea>
           <p class="field-help">Short words and bold silhouettes are easiest to see.</p>
-          <div class="field-row"><div><label for="duration">Loop length</label><select id="duration"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div><div class="readout"><span>MASK SIZE</span><b>AUTO-FIT</b></div></div>
+          <div class="field-row"><div><label for="duration">Duration</label><select id="duration"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div><div class="readout"><span>MASK SIZE</span><b>AUTO-FIT</b></div></div>
         </div>
 
         <div id="file-settings" class="source-panel" hidden>
@@ -44,8 +44,23 @@
           <label class="dropzone" id="dropzone" for="file"><span class="upload-icon">＋</span><strong id="drop-title">Choose a PNG mask</strong><span>CLICK TO BROWSE OR DROP A FILE</span></label>
           <input id="file" type="file" hidden>
           <div id="file-name" class="file-name" aria-live="polite"></div>
-          <div id="image-duration" class="duration-field"><label for="image-seconds">Loop length</label><select id="image-seconds"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div>
+          <div id="image-duration" class="duration-field"><label for="image-seconds">Duration</label><select id="image-seconds"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div>
           <p id="video-note" class="hint" hidden>Preview and export use the full clip.</p>
+        </div>
+
+        <div class="style-settings">
+          <label for="illusion-style">Illusion style</label>
+          <div class="style-row">
+            <canvas id="style-sample" width="72" height="38" aria-hidden="true"></canvas>
+            <select id="illusion-style" aria-describedby="style-description">
+              <option value="confetti" data-description="Colorful strips tumble sideways.">Confetti</option>
+              <option value="bubbles" data-description="Aqua rings rise through sinking bubbles.">Bubbles</option>
+              <option value="starfield" data-description="Violet stars glide diagonally past each other.">Starfield</option>
+              <option value="pixel-rain" data-description="Green pixels fall against an upward stream.">Pixel Rain</option>
+              <option value="fireflies" data-description="Golden lights trace small circles.">Fireflies</option>
+            </select>
+          </div>
+          <p id="style-description" aria-live="polite"></p>
         </div>
 
         <div class="maker-foot"><span class="tiny-led"></span><span>FILES STAY ON THIS DEVICE</span><span class="maker-foot-code">LOCAL / ONLY</span></div>
@@ -55,8 +70,8 @@
         <div class="panel-head"><span><b class="head-icon">◉</b> PREVIEW</span><span class="serial" id="preview-state">READY WHEN YOU ARE</span></div>
         <div class="preview-stage" id="preview-stage">
           <div class="screen-tag">SUBVISUAL TV <span>● ON AIR</span></div>
-          <canvas id="preview-canvas" width="480" height="270" aria-label="Animated motion illusion preview" hidden></canvas>
-          <div class="preview-overlay" id="preview-overlay" role="status" aria-live="polite"><span class="loader-spinner" aria-hidden="true">✳</span><strong>STATIC IMAGE FIRST</strong><span>Press START MOTION when you’re ready to view movement.</span></div>
+          <canvas id="preview-canvas" width="768" height="432" aria-label="Animated motion illusion preview" hidden></canvas>
+          <div class="preview-overlay" id="preview-overlay" role="status" aria-live="polite"><span class="loader-spinner" aria-hidden="true">✳</span><strong>STATIC IMAGE FIRST</strong><span>Press Play when you’re ready to view movement.</span></div>
           <div class="screen-coords">STILL: TEXTURE <i>·</i> PLAY: MOTION</div>
         </div>
         <div class="preview-warning"><b>!</b><span>Moving patterns can cause discomfort or trigger seizures. Stop if uncomfortable.</span></div>
@@ -71,7 +86,7 @@
           <button id="step-forward" aria-label="Step forward one frame">│→</button>
           <span class="transport-spacer"></span><span class="frame-counter" id="frame-counter">FRAME <b>000</b></span>
         </div>
-        <div class="preview-caption"><span>★</span> The preview starts paused. Press START MOTION to reveal the moving shape.</div>
+        <div class="preview-caption"><span>★</span> The preview starts paused. Press Play to reveal the moving shape.</div>
         <div class="export-row"><div><b>LIKE THE RESULT?</b><span>Export a playable MP4 to your device.</span></div><button class="primary" id="export-button"><span aria-hidden="true">↗</span> EXPORT VIDEO (MP4)</button></div>
       </section>
     </div>

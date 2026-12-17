@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
 };
-use subvisual::render_cmd;
+use subvisual::{render_cmd_with_style, Style};
 use tempfile::TempDir;
 use tokio::sync::Semaphore;
 
@@ -39,6 +39,8 @@ struct Export {
     id: String,
     kind: String,
     seconds: Option<u32>,
+    #[serde(default)]
+    style: Style,
 }
 
 type ApiError = (StatusCode, String);
@@ -92,6 +94,8 @@ async fn upload(
         .into_owned();
     let path = dir.path().join(if q.kind == "png" {
         "input.png"
+    } else if body.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+        "input.webm"
     } else {
         "input.video"
     });
@@ -127,6 +131,8 @@ async fn export(State(app): State<App>, Json(e): Json<Export>) -> Result<Respons
             .ok_or_else(|| bad("Source expired. Select it again."))?;
         dir.path().join(if e.kind == "png" {
             "input.png"
+        } else if dir.path().join("input.webm").is_file() {
+            "input.webm"
         } else {
             "input.video"
         })
@@ -144,7 +150,8 @@ async fn export(State(app): State<App>, Json(e): Json<Export>) -> Result<Respons
     let output = job.path().join("illusion.mp4");
     let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let _permit = permit;
-        render_cmd(&input, &output, e.kind == "video", seconds).map_err(|err| err.to_string())?;
+        render_cmd_with_style(&input, &output, e.kind == "video", seconds, e.style)
+            .map_err(|err| err.to_string())?;
         let data = std::fs::read(output).map_err(|err| err.to_string())?;
         drop(job);
         Ok(data)

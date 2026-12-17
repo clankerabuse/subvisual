@@ -1,5 +1,4 @@
 mod mask;
-mod motion;
 #[cfg(test)]
 mod tests;
 mod texture;
@@ -10,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
+use subvisual::AudioSource;
 use tempfile::NamedTempFile;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -22,6 +22,15 @@ struct Args {
     input: PathBuf,
     /// New MP4 file (defaults to <input>-illusion.mp4)
     output: Option<PathBuf>,
+    /// Motion and appearance of the particles
+    #[arg(long, value_enum, default_value_t)]
+    style: texture::Style,
+    /// Keep the input video's audio if present
+    #[arg(long, conflicts_with = "audio_from")]
+    keep_audio: bool,
+    /// Replace the soundtrack with audio from original footage
+    #[arg(long, value_name = "FILE")]
+    audio_from: Option<PathBuf>,
 }
 
 struct Ffmpeg(Child);
@@ -199,7 +208,18 @@ fn run(args: Args) -> Result<()> {
     eprintln!("Photosensitivity warning: moving patterns can cause discomfort or seizures. Stop playback if uncomfortable.");
     let input = std::path::absolute(&args.input)?;
     let output = std::path::absolute(output)?;
-    let file = NamedTempFile::new_in(output.parent().ok_or("Missing output folder")?)?;
+    let audio = if let Some(path) = args.audio_from {
+        Some(
+            AudioSource::probe(&path)?
+                .ok_or_else(|| format!("No audio stream in {}", path.display()))?,
+        )
+    } else if args.keep_audio {
+        AudioSource::probe(&input)?
+    } else {
+        None
+    };
+    let folder = output.parent().ok_or("Missing output folder")?;
+    let file = NamedTempFile::new_in(folder)?;
     let mut decoder = decode(&input)?;
     let mut reader = BufReader::new(decoder.0.stdout.take().unwrap());
     let mut line = String::new();
@@ -211,7 +231,7 @@ fn run(args: Args) -> Result<()> {
     let mut mask = vec![0; w * h];
     let mut rgb = vec![0; w * h * 3];
     let mut matte = mask::Matte::default();
-    let mut texture = texture::Texture::new(w, h, 42);
+    let mut texture = texture::Texture::new(w, h, 42, args.style);
     let mut frames = 0u64;
     let mut found_shape = false;
     loop {
@@ -244,7 +264,14 @@ fn run(args: Args) -> Result<()> {
     if !encoder.0.wait()?.success() {
         return Err("MP4 encoding failed. Check disk space and FFmpeg libx264 support.".into());
     }
-    file.persist_noclobber(&output)?;
+    let finished = if let Some(source) = audio {
+        let muxed = NamedTempFile::new_in(folder)?;
+        source.mux(file.path(), muxed.path(), frames, 60)?;
+        muxed
+    } else {
+        file
+    };
+    finished.persist_noclobber(&output)?;
     eprintln!("Saved {} frames to {}", frames, output.display());
     Ok(())
 }
